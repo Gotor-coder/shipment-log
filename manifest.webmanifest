@@ -1,0 +1,17 @@
+{
+  "name": "알디콤 출고 기록",
+  "short_name": "출고기록",
+  "description": "알디콤 출고 수량, 남은수량, 소비기한을 기록합니다.",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f3f4f2",
+  "theme_color": "#f3f4f2",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
