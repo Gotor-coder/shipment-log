@@ -91,6 +91,17 @@ tfoot td { position: sticky; bottom: 0; background: var(--head); font-weight: 70
 tfoot td.c-date { z-index: 3; }
 .empty td { padding: 32px 10px; color: var(--muted); white-space: normal; }
 .hint { font-size: .8rem; color: var(--muted); margin: 0; }
+.install-bar { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--kraft-soft); color: var(--kraft-fg); border: 1px solid var(--kraft); border-radius: 10px; padding: 10px 14px; font-size: .9rem; font-weight: 500; }
+.install-bar .actions { gap: 6px; }
+.install-bar .btn { padding: 6px 12px; font-size: .85rem; }
+.share-top { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.qr { width: 168px; height: 168px; padding: 8px; background: #fff; border-radius: 8px; border: 1px solid var(--line); flex: none; }
+.qr svg { width: 100%; height: 100%; display: block; }
+.share-link { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
+.share-link code { font-family: var(--font-num); font-size: .85rem; background: var(--bg); padding: 8px 10px; border-radius: 6px; overflow-wrap: anywhere; user-select: all; }
+.steps { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
+.steps b { color: var(--kraft-fg); }
+.note { font-size: .82rem; color: var(--muted); margin: 0; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: .9rem; z-index: 10; max-width: calc(100% - 32px); }
 </style>
 </head>
@@ -106,9 +117,51 @@ tfoot td.c-date { z-index: 3; }
       <button class="btn" id="btn-export" type="button">엑셀 내보내기</button>
       <button class="btn" id="btn-import" type="button">가져오기</button>
       <button class="btn danger" id="btn-clear" type="button">전체 삭제</button>
+      <button class="btn" id="btn-share" type="button">앱 설치·공유</button>
       <input type="file" id="file-import" accept=".csv,text/csv" hidden>
     </div>
   </header>
+
+  <div class="install-bar" id="install-bar" hidden>
+    <span id="install-bar-text">이 기록표를 아이폰 홈 화면에 앱으로 추가할 수 있어요.</span>
+    <div class="actions">
+      <button class="btn primary" type="button" id="btn-install-how">방법 보기</button>
+      <button class="btn" type="button" id="btn-install-close">닫기</button>
+    </div>
+  </div>
+
+  <section class="panel" id="share" hidden aria-label="앱 설치와 공유">
+    <h2>앱 설치·공유</h2>
+    <div class="share-top">
+      <div class="qr" id="qr" aria-label="앱 주소 QR 코드"></div>
+      <div class="share-link">
+        <p class="note">다른 사람 폰 카메라로 QR을 찍거나, 아래 주소를 보내 주세요.</p>
+        <code id="share-url"></code>
+        <div class="actions">
+          <button class="btn primary" type="button" id="btn-native-share">주소 보내기</button>
+          <button class="btn" type="button" id="btn-copy">주소 복사</button>
+        </div>
+      </div>
+    </div>
+    <div class="field">
+      <h2>아이폰에서 앱으로 만들기</h2>
+      <ol class="steps">
+        <li>주소를 <b>Safari</b>로 열어요. 카카오톡에서 열었다면 오른쪽 아래 <b>···</b> → <b>다른 브라우저로 열기</b>를 눌러요.</li>
+        <li>화면 아래(또는 주소창 옆)의 <b>공유 버튼 □↑</b>을 눌러요.</li>
+        <li>목록을 내려서 <b>홈 화면에 추가</b>를 누르고, 오른쪽 위 <b>추가</b>를 눌러요.</li>
+        <li>홈 화면에 생긴 <b>출고기록</b> 아이콘으로 열면 앱처럼 전체 화면으로 열려요.</li>
+      </ol>
+    </div>
+    <div class="field">
+      <h2>안드로이드 폰</h2>
+      <ol class="steps">
+        <li>Chrome으로 주소를 열고 오른쪽 위 <b>⋮</b> 메뉴를 눌러요.</li>
+        <li><b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 눌러요.</li>
+      </ol>
+    </div>
+    <p class="note">기록은 폰마다 따로 저장돼요. 같은 기록을 옮기려면 엑셀 내보내기 파일을 보내고 상대 폰에서 가져오기를 누르세요.</p>
+    <div class="actions"><button class="btn" type="button" id="btn-share-close">닫기</button></div>
+  </section>
 
   <form class="panel" id="form" hidden novalidate>
     <h2 id="form-title">출고 추가</h2>
@@ -143,6 +196,7 @@ tfoot td.c-date { z-index: 3; }
 </div>
 <div class="toast" id="toast" hidden></div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>
 const SELLER = "이노젠주식회사";
 const PRODUCTS = {
@@ -475,6 +529,62 @@ $("tbody").addEventListener("click", e => {
   if (btn.dataset.act === "edit") openForm(records.find(r => r.id === id));
   else confirmTwice(btn, "삭제", "삭제 확인", () => removeRecord(id));
 });
+/* ---- 앱 설치·공유 ---- */
+const APP_URL = "https://gotor-coder.github.io/shipment-log/";
+const INSTALL_DISMISS_KEY = "install-bar-dismissed";
+const ua = navigator.userAgent;
+const isIos = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isStandalone = window.navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+const isKakao = /KAKAOTALK/i.test(ua);
+
+function renderQr() {
+  const box = $("qr");
+  if (box.dataset.done) return;
+  if (typeof qrcode !== "function") { box.hidden = true; return; }
+  const qr = qrcode(0, "M");
+  qr.addData(APP_URL);
+  qr.make();
+  box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  box.dataset.done = "1";
+}
+
+function openShare() {
+  $("share-url").textContent = APP_URL;
+  $("btn-native-share").hidden = typeof navigator.share !== "function";
+  renderQr();
+  $("share").hidden = false;
+  $("share").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function setupInstallBar() {
+  if (isStandalone || !isIos || storage.read(INSTALL_DISMISS_KEY, false)) return;
+  if (isKakao) $("install-bar-text").textContent = "카카오톡 안에서는 앱으로 추가할 수 없어요. Safari로 열어 주세요.";
+  $("install-bar").hidden = false;
+}
+
+$("btn-share").addEventListener("click", openShare);
+$("btn-install-how").addEventListener("click", openShare);
+$("btn-share-close").addEventListener("click", () => { $("share").hidden = true; });
+$("btn-install-close").addEventListener("click", () => {
+  $("install-bar").hidden = true;
+  storage.write(INSTALL_DISMISS_KEY, true);
+});
+$("btn-native-share").addEventListener("click", () => {
+  navigator.share({ title: "알디콤 출고 기록", url: APP_URL }).catch(() => { /* 사용자가 공유를 취소함 */ });
+});
+$("btn-copy").addEventListener("click", () => {
+  const done = () => toast("주소를 복사했어요.");
+  const fallback = () => {
+    const range = document.createRange();
+    range.selectNodeContents($("share-url"));
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    toast("주소를 선택했어요. 길게 눌러 복사하세요.");
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(APP_URL).then(done, fallback);
+  else fallback();
+});
+setupInstallBar();
+
 $("btn-clear").addEventListener("click", e => {
   if (!records.length) { toast("지울 기록이 없어요."); return; }
   confirmTwice(e.currentTarget, "전체 삭제", "한 번 더 누르면 전체 삭제", () => {
