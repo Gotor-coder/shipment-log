@@ -69,7 +69,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, tr:focus-visibl
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .table-wrap { overflow: auto; max-height: 72vh; max-height: 72dvh; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
-table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 820px; font-size: .9rem; }
+table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 940px; font-size: .9rem; }
 th, td { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: center; white-space: nowrap; background: var(--surface); }
 th:last-child, td:last-child { border-right: 0; }
 thead th { position: sticky; top: 0; z-index: 2; background: var(--head); font-weight: 700; }
@@ -77,9 +77,12 @@ thead th.c-date { left: 0; z-index: 3; }
 td.c-date { position: sticky; left: 0; z-index: 1; font-weight: 500; }
 td.c-seller { font-weight: 700; }
 td.n { text-align: right; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
-tbody tr.row { cursor: pointer; }
-tbody tr.row:hover td:not(.c-date):not(.c-seller) { background: var(--bg); }
-tbody tr.row.editing td { background: var(--kraft-soft); }
+tbody tr.row.editing td, tbody tr.row.flash td { background: var(--kraft-soft); }
+td.c-act { padding: 4px 8px; }
+.rowbtns { display: flex; gap: 6px; justify-content: center; }
+.rowbtn { padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font-size: .82rem; }
+.rowbtn.del { color: var(--error); border-color: var(--error); }
+.rowbtn.del.armed { background: var(--error); color: #fff; }
 .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; font-weight: 600; font-family: var(--font-body); }
 .pill.done { background: var(--done-soft); color: var(--done); }
 .left { color: var(--kraft-fg); font-weight: 600; }
@@ -102,6 +105,7 @@ tfoot td.c-date { z-index: 3; }
       <button class="btn primary" id="btn-new" type="button">+ 출고 추가</button>
       <button class="btn" id="btn-export" type="button">엑셀 내보내기</button>
       <button class="btn" id="btn-import" type="button">가져오기</button>
+      <button class="btn danger" id="btn-clear" type="button">전체 삭제</button>
       <input type="file" id="file-import" accept=".csv,text/csv" hidden>
     </div>
   </header>
@@ -110,13 +114,11 @@ tfoot td.c-date { z-index: 3; }
     <h2 id="form-title">출고 추가</h2>
     <div class="grid">
       <div class="field"><label for="f-date">날짜</label><input id="f-date" type="date" required></div>
-      <div class="field"><label for="f-seller">판매처</label><input id="f-seller" type="text" list="sellers" autocomplete="off" required></div>
       <div class="field"><label for="f-product">품명</label><select id="f-product"></select></div>
       <div class="field"><label for="f-qty">수량 (set)</label><input id="f-qty" class="num" type="number" inputmode="numeric" min="1" step="1" required></div>
-      <div class="field"><label for="f-shipped">출고수량 (set)</label><input id="f-shipped" class="num" type="number" inputmode="numeric" min="0" step="1"></div>
+      <div class="field"><label for="f-shipped">출고수량 (카톤)</label><input id="f-shipped" class="num" type="number" inputmode="numeric" min="0" step="1"></div>
       <div class="field"><label for="f-expiry">소비기한</label><input id="f-expiry" type="date" required></div>
     </div>
-    <datalist id="sellers"></datalist>
     <p class="preview" id="preview"></p>
     <p class="err" id="form-err" hidden></p>
     <div class="actions">
@@ -130,26 +132,28 @@ tfoot td.c-date { z-index: 3; }
     <table>
       <thead>
         <tr>
-          <th class="c-date">날짜</th><th>판매처</th><th>품명</th><th>수량</th><th>카톤/파렛트</th><th>출고수량</th><th>남은수량</th><th>소비기한</th>
+          <th class="c-date">날짜</th><th>품명</th><th>수량</th><th>카톤/파렛트</th><th>출고수량</th><th>남은수량</th><th>소비기한</th><th>판매처</th><th>수정 / 삭제</th>
         </tr>
       </thead>
       <tbody id="tbody"></tbody>
       <tfoot id="tfoot"></tfoot>
     </table>
   </div>
-  <p class="hint">줄을 누르면 수정하거나 삭제할 수 있어요. 카톤/파렛트와 F1·F2는 품명과 수량으로 자동 계산돼요.</p>
+  <p class="hint">표는 날짜 순서로 자동 정렬돼요. 카톤/파렛트와 F1·F2는 품명과 수량으로 자동 계산되고, 출고수량·남은수량은 카톤 단위예요.</p>
 </div>
 <div class="toast" id="toast" hidden></div>
 
 <script>
+const SELLER = "이노젠주식회사";
 const PRODUCTS = {
   p16: { name: "알디콤P16포", lot: "F1", perCarton: 30, perPallet: 32 },
   p12: { name: "알디콤P12포", lot: "F2", perCarton: 25, perPallet: 48 },
   d14: { name: "알디콤D14포", lot: "F1", perCarton: 30, perPallet: 48 },
 };
 const STORE_KEY = "shipments-v1";
-const SELLER_KEY = "last-seller";
 const MAX_QTY = 10000000;
+const CONFIRM_MS = 4000;
+const FLASH_MS = 2000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const fmt = n => n.toLocaleString("ko-KR");
 const $ = id => document.getElementById(id);
@@ -165,86 +169,92 @@ const storage = {
   },
 };
 
-let records = sanitize(storage.read(STORE_KEY, []));
-let editingId = null;
-
-function sanitize(list) {
-  if (!Array.isArray(list)) return [];
-  return list.filter(r => r && typeof r.id === "string" && PRODUCTS[r.product] && Number.isInteger(r.qty) && DATE_RE.test(r.date));
-}
-
 function packing(productId, qty) {
   const p = PRODUCTS[productId];
   const cartons = Math.ceil(qty / p.perCarton);
-  const leftover = qty % p.perCarton;
-  const pallets = Math.ceil(cartons / p.perPallet);
-  const exactPallets = cartons > 0 && cartons % p.perPallet === 0 && leftover === 0;
-  return { cartons, leftover, pallets, exactPallets };
+  return { cartons, leftover: qty % p.perCarton, pallets: Math.ceil(cartons / p.perPallet) };
 }
 
 function packingLabel(productId, qty) {
   const k = packing(productId, qty);
-  const main = k.exactPallets ? `${k.pallets}파렛트 (${fmt(k.cartons)}카톤)` : `${fmt(k.cartons)}카톤 · ${k.pallets}파렛트`;
-  return { main, note: k.leftover ? `마지막 카톤 ${k.leftover}set` : "" };
+  return { main: `${fmt(k.cartons)}카톤 (${k.pallets}파렛트)`, note: k.leftover ? `마지막 카톤 ${k.leftover}set` : "" };
 }
+
+// 예전 버전(출고수량을 set로 저장)의 기록은 카톤으로 바꿔서 읽음
+function migrate(r) {
+  const shippedCartons = Number.isInteger(r.shippedCartons)
+    ? r.shippedCartons
+    : Math.ceil((Number.isInteger(r.shipped) ? r.shipped : 0) / PRODUCTS[r.product].perCarton);
+  return { id: r.id, created: r.created || 0, date: r.date, product: r.product, qty: r.qty, shippedCartons, expiry: r.expiry };
+}
+
+function sanitize(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(r => r && typeof r.id === "string" && PRODUCTS[r.product] && Number.isInteger(r.qty) && DATE_RE.test(r.date))
+    .map(migrate);
+}
+
+let records = sanitize(storage.read(STORE_KEY, []));
+let editingId = null;
+let flashId = null;
 
 const fmtDate = iso => { const [, m, d] = iso.split("-"); return `${Number(m)}월 ${d}일`; };
 const fmtExpiry = (iso, productId) => `${iso.replaceAll("-", ".")}(${PRODUCTS[productId].lot})`;
 const sorted = () => [...records].sort((a, b) => a.date.localeCompare(b.date) || a.created - b.created);
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const leftCartons = r => packing(r.product, r.qty).cartons - r.shippedCartons;
 
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-
-// 연속으로 같은 값이면 첫 줄에 rowspan 개수, 나머지 줄은 0 (이미지 표처럼 칸 합치기)
-function spans(list, keyFn) {
+// 같은 날짜가 이어지면 첫 줄에 rowspan 개수, 나머지 줄은 0 (이미지 표처럼 칸 합치기)
+function dateSpans(list) {
   const out = new Array(list.length).fill(0);
   for (let i = 0; i < list.length; ) {
     let j = i + 1;
-    while (j < list.length && keyFn(list[j]) === keyFn(list[i])) j++;
+    while (j < list.length && list[j].date === list[i].date) j++;
     out[i] = j - i;
     i = j;
   }
   return out;
 }
 
-function rowHtml(r, dateSpan, sellerSpan) {
+function rowHtml(r, span) {
   const pk = packingLabel(r.product, r.qty);
-  const left = r.qty - r.shipped;
-  const leftCell = left === 0 ? `<span class="pill done">완료</span>` : `<span class="left">${fmt(left)}</span>`;
-  const dateCell = dateSpan ? `<td class="c-date" rowspan="${dateSpan}" title="${r.date}">${fmtDate(r.date)}</td>` : "";
-  const sellerCell = sellerSpan ? `<td class="c-seller" rowspan="${sellerSpan}">${escapeHtml(r.seller)}</td>` : "";
-  return `<tr class="row${r.id === editingId ? " editing" : ""}" data-id="${r.id}" tabindex="0">
-    ${dateCell}${sellerCell}
+  const left = leftCartons(r);
+  const leftCell = left === 0 ? `<span class="pill done">완료</span>` : `<span class="left">${fmt(left)}카톤</span>`;
+  const cls = r.id === editingId ? " editing" : r.id === flashId ? " flash" : "";
+  return `<tr class="row${cls}" data-id="${r.id}">
+    ${span ? `<td class="c-date" rowspan="${span}" title="${r.date}">${fmtDate(r.date)}</td>` : ""}
     <td>${PRODUCTS[r.product].name}</td>
     <td class="n">${fmt(r.qty)}</td>
     <td>${pk.main}${pk.note ? `<span class="small">${pk.note}</span>` : ""}</td>
-    <td class="n">${fmt(r.shipped)}</td>
+    <td class="n">${fmt(r.shippedCartons)}카톤</td>
     <td class="n">${leftCell}</td>
     <td class="num">${fmtExpiry(r.expiry, r.product)}</td>
+    ${span ? `<td class="c-seller" rowspan="${span}">${SELLER}</td>` : ""}
+    <td class="c-act"><div class="rowbtns">
+      <button type="button" class="rowbtn" data-act="edit">수정</button>
+      <button type="button" class="rowbtn del" data-act="delete">삭제</button>
+    </div></td>
   </tr>`;
 }
 
 function renderTable() {
   const list = sorted();
   if (!list.length) {
-    $("tbody").innerHTML = `<tr class="empty"><td colspan="8">아직 기록이 없어요. 위의 <b>+ 출고 추가</b>를 눌러 첫 출고를 입력하세요.</td></tr>`;
+    $("tbody").innerHTML = `<tr class="empty"><td colspan="9">아직 기록이 없어요. 위의 <b>+ 출고 추가</b>를 눌러 첫 출고를 입력하세요.</td></tr>`;
     $("tfoot").innerHTML = "";
     return;
   }
-  const dateSpan = spans(list, r => r.date);
-  const sellerSpan = spans(list, r => r.date + "|" + r.seller);
-  $("tbody").innerHTML = list.map((r, i) => rowHtml(r, dateSpan[i], sellerSpan[i])).join("");
-  const sum = key => list.reduce((s, r) => s + r[key], 0);
-  const totalQty = sum("qty"), totalShipped = sum("shipped");
-  $("tfoot").innerHTML = `<tr><td class="c-date" colspan="3">총 수량</td><td class="n">${fmt(totalQty)}</td><td></td>
-    <td class="n">${fmt(totalShipped)}</td><td class="n">${fmt(totalQty - totalShipped)}</td><td></td></tr>`;
-}
-
-function renderSellers() {
-  const names = [...new Set(records.map(r => r.seller))];
-  $("sellers").innerHTML = names.map(n => `<option value="${escapeHtml(n)}"></option>`).join("");
+  const spans = dateSpans(list);
+  $("tbody").innerHTML = list.map((r, i) => rowHtml(r, spans[i])).join("");
+  const total = list.reduce((s, r) => ({
+    qty: s.qty + r.qty,
+    cartons: s.cartons + packing(r.product, r.qty).cartons,
+    shipped: s.shipped + r.shippedCartons,
+  }), { qty: 0, cartons: 0, shipped: 0 });
+  $("tfoot").innerHTML = `<tr><td class="c-date" colspan="2">총 수량</td><td class="n">${fmt(total.qty)}</td>
+    <td>${fmt(total.cartons)}카톤</td><td class="n">${fmt(total.shipped)}카톤</td>
+    <td class="n">${fmt(total.cartons - total.shipped)}카톤</td><td></td><td></td><td></td></tr>`;
 }
 
 function renderProducts() {
@@ -256,21 +266,20 @@ function readForm() {
   const shippedRaw = $("f-shipped").value.trim();
   return {
     date: $("f-date").value,
-    seller: $("f-seller").value.trim(),
     product: $("f-product").value,
     qty: Number($("f-qty").value),
-    shipped: shippedRaw === "" ? 0 : Number(shippedRaw),
+    shippedCartons: shippedRaw === "" ? 0 : Number(shippedRaw),
     expiry: $("f-expiry").value,
   };
 }
 
 function validate(f) {
   if (!DATE_RE.test(f.date)) return "날짜를 선택해 주세요.";
-  if (!f.seller) return "판매처를 입력해 주세요.";
   if (!PRODUCTS[f.product]) return "품명을 선택해 주세요.";
   if (!Number.isInteger(f.qty) || f.qty < 1 || f.qty > MAX_QTY) return "수량은 1 이상의 정수로 입력해 주세요.";
-  if (!Number.isInteger(f.shipped) || f.shipped < 0) return "출고수량은 0 이상의 정수로 입력해 주세요.";
-  if (f.shipped > f.qty) return "출고수량이 수량보다 많아요.";
+  if (!Number.isInteger(f.shippedCartons) || f.shippedCartons < 0) return "출고수량은 0 이상의 카톤 수로 입력해 주세요.";
+  const cartons = packing(f.product, f.qty).cartons;
+  if (f.shippedCartons > cartons) return `출고수량이 전체 ${fmt(cartons)}카톤보다 많아요.`;
   if (!DATE_RE.test(f.expiry)) return "소비기한을 선택해 주세요.";
   return "";
 }
@@ -281,8 +290,9 @@ function updatePreview() {
   if (!Number.isInteger(f.qty) || f.qty < 1) { el.textContent = "수량을 넣으면 카톤/파렛트와 남은수량이 계산돼요."; return; }
   const p = PRODUCTS[f.product];
   const pk = packingLabel(f.product, f.qty);
-  const left = Number.isInteger(f.shipped) ? f.qty - f.shipped : f.qty;
-  el.textContent = `${p.name}(${p.lot}) · ${pk.main}${pk.note ? ` · ${pk.note}` : ""} · 남은수량 ${fmt(left)}`;
+  const shipped = Number.isInteger(f.shippedCartons) ? f.shippedCartons : 0;
+  const left = packing(f.product, f.qty).cartons - shipped;
+  el.textContent = `${p.name}(${p.lot}) · ${pk.main}${pk.note ? ` · ${pk.note}` : ""} · 남은수량 ${fmt(left)}카톤`;
 }
 
 function todayIso() {
@@ -293,13 +303,13 @@ function todayIso() {
 function openForm(record) {
   editingId = record ? record.id : null;
   $("form-title").textContent = record ? "출고 수정" : "출고 추가";
+  $("btn-save").textContent = record ? "수정 저장" : "저장";
   $("btn-delete").hidden = !record;
-  disarmDelete();
-  $("f-date").value = record ? record.date : todayIso();
-  $("f-seller").value = record ? record.seller : storage.read(SELLER_KEY, "");
+  disarm($("btn-delete"), "삭제");
+  $("f-date").value = record ? record.date : ($("f-date").value || todayIso());
   $("f-product").value = record ? record.product : "p16";
   $("f-qty").value = record ? record.qty : "";
-  $("f-shipped").value = record ? record.shipped : "";
+  $("f-shipped").value = record ? record.shippedCartons : "";
   $("f-expiry").value = record ? record.expiry : "";
   $("form-err").hidden = true;
   $("form").hidden = false;
@@ -311,15 +321,23 @@ function openForm(record) {
 function closeForm() {
   $("form").hidden = true;
   editingId = null;
-  disarmDelete();
+  disarm($("btn-delete"), "삭제");
   renderTable();
 }
 
 function persist(message) {
   const ok = storage.write(STORE_KEY, records);
   renderTable();
-  renderSellers();
   toast(ok ? message : "이 기기에 저장하지 못했어요. 엑셀 내보내기로 백업해 두세요.");
+}
+
+// 방금 추가·수정한 줄을 잠깐 강조하고 화면에 보이게 함 (날짜 순서 속 위치 확인용)
+function showRow(id) {
+  flashId = id;
+  renderTable();
+  const tr = document.querySelector(`tr.row[data-id="${id}"]`);
+  if (tr) tr.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  setTimeout(() => { if (flashId === id) { flashId = null; renderTable(); } }, FLASH_MS);
 }
 
 function save(e) {
@@ -328,51 +346,57 @@ function save(e) {
   const problem = validate(f);
   $("form-err").hidden = !problem;
   if (problem) { $("form-err").textContent = problem; return; }
-  storage.write(SELLER_KEY, f.seller);
   if (editingId) {
     const id = editingId;
     records = records.map(r => r.id === id ? { ...r, ...f } : r);
     closeForm();
     persist("수정했어요.");
+    showRow(id);
     return;
   }
-  records = [...records, { id: newId(), created: Date.now(), ...f }];
+  const id = newId();
+  records = [...records, { id, created: Date.now(), ...f }];
   $("f-qty").value = "";
   $("f-shipped").value = "";
   updatePreview();
-  persist("추가했어요. 같은 날짜로 이어서 입력할 수 있어요.");
+  persist(`${fmtDate(f.date)}에 추가했어요.`);
+  showRow(id);
 }
 
-let deleteTimer = null;
-function disarmDelete() {
-  clearTimeout(deleteTimer);
-  $("btn-delete").classList.remove("armed");
-  $("btn-delete").textContent = "삭제";
+/* ---- 두 번 눌러야 실행되는 버튼 (삭제 실수 방지) ---- */
+const timers = new WeakMap();
+function disarm(btn, label) {
+  clearTimeout(timers.get(btn));
+  btn.classList.remove("armed");
+  btn.textContent = label;
 }
-function onDelete() {
-  const btn = $("btn-delete");
+function confirmTwice(btn, label, armedLabel, action) {
   if (!btn.classList.contains("armed")) {
     btn.classList.add("armed");
-    btn.textContent = "한 번 더 누르면 삭제";
-    deleteTimer = setTimeout(disarmDelete, 4000);
+    btn.textContent = armedLabel;
+    timers.set(btn, setTimeout(() => disarm(btn, label), CONFIRM_MS));
     return;
   }
-  const id = editingId;
+  disarm(btn, label);
+  action();
+}
+
+function removeRecord(id) {
   records = records.filter(r => r.id !== id);
-  closeForm();
+  if (editingId === id) closeForm();
   persist("삭제했어요.");
 }
 
 /* ---- CSV 내보내기 / 가져오기 ---- */
-const CSV_HEAD = ["날짜", "판매처", "품명", "수량", "카톤/파렛트", "출고수량", "남은수량", "소비기한"];
+const CSV_HEAD = ["날짜", "품명", "수량(set)", "카톤/파렛트", "출고수량(카톤)", "남은수량(카톤)", "소비기한", "판매처"];
 const csvCell = v => /[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
 
 function exportCsv() {
   const list = sorted();
   if (!list.length) { toast("내보낼 기록이 없어요."); return; }
   const lines = [CSV_HEAD, ...list.map(r => [
-    r.date, r.seller, PRODUCTS[r.product].name, r.qty, packingLabel(r.product, r.qty).main,
-    r.shipped, r.qty - r.shipped, fmtExpiry(r.expiry, r.product),
+    r.date, PRODUCTS[r.product].name, r.qty, packingLabel(r.product, r.qty).main,
+    r.shippedCartons, leftCartons(r), fmtExpiry(r.expiry, r.product), SELLER,
   ])].map(row => row.map(csvCell).join(","));
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
@@ -406,18 +430,20 @@ function parseCsv(text) {
 
 function importCsv(text) {
   const rows = parseCsv(text.replace(/^﻿/, ""));
-  if (!rows.length || rows[0][0].trim() !== "날짜") { toast("이 앱에서 내보낸 CSV 파일만 가져올 수 있어요."); return; }
+  if (!rows.length || rows[0][0].trim() !== "날짜" || (rows[0][1] || "").trim() !== "품명") {
+    toast("이 앱에서 내보낸 CSV 파일만 가져올 수 있어요.");
+    return;
+  }
   const byName = Object.fromEntries(Object.entries(PRODUCTS).map(([id, p]) => [p.name, id]));
   const added = [];
   let skipped = 0;
   rows.slice(1).forEach((r, i) => {
     const rec = {
       date: (r[0] || "").trim(),
-      seller: (r[1] || "").trim(),
-      product: byName[(r[2] || "").trim()],
-      qty: Number(r[3]),
-      shipped: Number(r[5]),
-      expiry: (r[7] || "").trim().slice(0, 10).replaceAll(".", "-"),
+      product: byName[(r[1] || "").trim()],
+      qty: Number(r[2]),
+      shippedCartons: Number(r[4]),
+      expiry: (r[6] || "").trim().slice(0, 10).replaceAll(".", "-"),
     };
     if (validate(rec)) { skipped++; return; }
     added.push({ id: newId() + i.toString(36), created: Date.now() + i, ...rec });
@@ -436,17 +462,26 @@ function toast(msg) {
 }
 
 /* ---- 이벤트 ---- */
-const openRow = tr => { if (tr) openForm(records.find(r => r.id === tr.dataset.id)); };
 $("btn-new").addEventListener("click", () => openForm(null));
 $("btn-cancel").addEventListener("click", closeForm);
-$("btn-delete").addEventListener("click", onDelete);
+$("btn-delete").addEventListener("click", e =>
+  confirmTwice(e.currentTarget, "삭제", "한 번 더 누르면 삭제", () => removeRecord(editingId)));
 $("form").addEventListener("submit", save);
 ["f-product", "f-qty", "f-shipped"].forEach(id => $(id).addEventListener("input", updatePreview));
-$("tbody").addEventListener("click", e => openRow(e.target.closest("tr.row")));
-$("tbody").addEventListener("keydown", e => {
-  if (e.key !== "Enter" && e.key !== " ") return;
-  const tr = e.target.closest("tr.row");
-  if (tr) { e.preventDefault(); openRow(tr); }
+$("tbody").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-act]");
+  if (!btn) return;
+  const id = btn.closest("tr.row").dataset.id;
+  if (btn.dataset.act === "edit") openForm(records.find(r => r.id === id));
+  else confirmTwice(btn, "삭제", "삭제 확인", () => removeRecord(id));
+});
+$("btn-clear").addEventListener("click", e => {
+  if (!records.length) { toast("지울 기록이 없어요."); return; }
+  confirmTwice(e.currentTarget, "전체 삭제", "한 번 더 누르면 전체 삭제", () => {
+    records = [];
+    closeForm();
+    persist("모든 기록을 지웠어요.");
+  });
 });
 $("btn-export").addEventListener("click", exportCsv);
 $("btn-import").addEventListener("click", () => $("file-import").click());
@@ -461,8 +496,8 @@ $("file-import").addEventListener("change", e => {
 });
 
 renderProducts();
-renderSellers();
 renderTable();
+storage.write(STORE_KEY, records);
 
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   navigator.serviceWorker.register("sw.js").catch(() => { /* 오프라인 저장 실패해도 온라인 사용은 그대로 */ });
