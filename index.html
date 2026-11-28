@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>알디콤 출고 기록</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -64,6 +64,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, tr:focus-visibl
 .field label { font-size: .82rem; font-weight: 600; color: var(--muted); }
 .field input, .field select { font: inherit; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); width: 100%; min-width: 0; }
 .field input.num { font-family: var(--font-num); }
+/* 아이폰 홈 화면 앱에서 키보드가 안 뜨는 문제 대비: 입력칸 터치·선택을 명시적으로 허용, 16px 이상이라 확대도 안 됨 */
+input, select, textarea { touch-action: auto; -webkit-user-select: text; user-select: text; font-size: max(16px, 1em); }
 .preview { font-size: .85rem; color: var(--kraft-fg); background: var(--kraft-soft); border-radius: 6px; padding: 8px 10px; margin: 0; }
 .err { color: var(--error); font-size: .85rem; margin: 0; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
