@@ -27,6 +27,8 @@
   --done: #2f7d4f;
   --done-soft: #e2f1e7;
   --error: #b3261e;
+  --left-bg: #ffe97a;
+  --left-fg: #4a3a00;
   --font-body: "IBM Plex Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
   --font-num: "IBM Plex Mono", ui-monospace, "Consolas", monospace;
   padding-top: env(safe-area-inset-top, 0px);
@@ -35,7 +37,7 @@
 }
 @media (prefers-color-scheme: dark) { :root {
   --bg: #161a18; --surface: #202522; --fg: #e8ece9; --muted: #9aa49f; --line: #3a423e; --head: #2c3330;
-  --kraft: #d39a5a; --kraft-soft: #3a2c1d; --kraft-fg: #f0c48f; --done: #7fd19f; --done-soft: #1f3528; --error: #ff8a80;
+  --kraft: #d39a5a; --kraft-soft: #3a2c1d; --kraft-fg: #f0c48f; --done: #7fd19f; --done-soft: #1f3528; --error: #ff8a80; --left-bg: #6b5a12; --left-fg: #fff3c4;
   color-scheme: dark } }
 
 * { box-sizing: border-box; }
@@ -87,7 +89,8 @@ td.c-act { padding: 4px 8px; }
 .rowbtn.del.armed { background: var(--error); color: #fff; }
 .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8rem; font-weight: 600; font-family: var(--font-body); }
 .pill.done { background: var(--done-soft); color: var(--done); }
-.left { color: var(--kraft-fg); font-weight: 600; }
+.left { color: var(--left-fg); font-weight: 700; }
+tbody td.has-left, tbody tr.row td.has-left { background: var(--left-bg); }
 .small { display: block; font-size: .75rem; color: var(--muted); font-family: var(--font-body); }
 tfoot td { position: sticky; bottom: 0; background: var(--head); font-weight: 700; z-index: 2; }
 tfoot td.c-date { z-index: 3; }
@@ -284,7 +287,7 @@ function rowHtml(r, span) {
     <td class="n">${fmt(r.qty)}</td>
     <td>${pk.main}${pk.note ? `<span class="small">${pk.note}</span>` : ""}</td>
     <td class="n">${fmt(r.shippedCartons)}카톤</td>
-    <td class="n">${leftCell}</td>
+    <td class="n${left > 0 ? " has-left" : ""}">${leftCell}</td>
     <td class="num">${fmtExpiry(r.expiry, r.product)}</td>
     ${span ? `<td class="c-seller" rowspan="${span}">${SELLER}</td>` : ""}
     <td class="c-act"><div class="rowbtns">
