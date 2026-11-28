@@ -135,9 +135,22 @@ tfoot td.c-date { z-index: 3; }
     </div>
   </div>
 
+  <form class="panel" id="lock" hidden novalidate aria-label="공유 비밀번호">
+    <h2>공유 비밀번호</h2>
+    <div class="field">
+      <label for="lock-pin">숫자 6자리를 입력하세요</label>
+      <input id="lock-pin" class="num" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off">
+    </div>
+    <p class="err" id="lock-err" hidden></p>
+    <div class="actions">
+      <button class="btn primary" type="submit">확인</button>
+      <button class="btn" type="button" id="btn-lock-cancel">취소</button>
+    </div>
+  </form>
+
   <section class="panel" id="share" hidden aria-label="앱 설치와 공유">
-    <h2>앱 설치·공유</h2>
-    <div class="share-top">
+    <h2 id="share-title">앱 설치·공유</h2>
+    <div class="share-top" id="share-top">
       <div class="qr" id="qr" aria-label="앱 주소 QR 코드"></div>
       <div class="share-link">
         <p class="note">다른 사람 폰 카메라로 QR을 찍거나, 아래 주소를 보내 주세요.</p>
@@ -553,10 +566,13 @@ function renderQr() {
   box.dataset.done = "1";
 }
 
-function openShare() {
+function openShare(guideOnly = false) {
+  $("lock").hidden = true;
+  $("share-top").hidden = guideOnly;
+  $("share-title").textContent = guideOnly ? "앱으로 설치하는 방법" : "앱 설치·공유";
   $("share-url").textContent = APP_URL;
   $("btn-native-share").hidden = typeof navigator.share !== "function";
-  renderQr();
+  if (!guideOnly) renderQr();
   $("share").hidden = false;
   $("share").scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -567,8 +583,54 @@ function setupInstallBar() {
   $("install-bar").hidden = false;
 }
 
-$("btn-share").addEventListener("click", openShare);
-$("btn-install-how").addEventListener("click", openShare);
+/* 공유 화면 비밀번호: 코드에는 해시만 둠 (실수로 공유하는 것을 막는 용도, 강한 보안 아님) */
+const SHARE_PIN_HASH = "060ac71054a08b593800cafed37642dc45c70cd43cfc4be27ace4c2c6dc186cd";
+const PIN_SALT = "shipment-log:";
+const MAX_PIN_TRIES = 5;
+const PIN_LOCK_MS = 30000;
+let pinTries = 0;
+let pinLockedUntil = 0;
+
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function openLock() {
+  $("share").hidden = true;
+  $("lock-pin").value = "";
+  $("lock-err").hidden = true;
+  $("lock").hidden = false;
+  $("lock").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("lock-pin").focus();
+}
+
+async function checkPin(e) {
+  e.preventDefault();
+  const err = $("lock-err");
+  const showErr = msg => { err.textContent = msg; err.hidden = false; };
+  if (Date.now() < pinLockedUntil) { showErr("여러 번 틀렸어요. 30초 뒤에 다시 시도해 주세요."); return; }
+  const pin = $("lock-pin").value.trim();
+  if (!/^\d{6}$/.test(pin)) { showErr("숫자 6자리를 입력해 주세요."); return; }
+  if (!(crypto && crypto.subtle)) { showErr("이 브라우저에서는 비밀번호를 확인할 수 없어요. Safari나 Chrome으로 열어 주세요."); return; }
+  const ok = (await sha256Hex(PIN_SALT + pin)) === SHARE_PIN_HASH;
+  $("lock-pin").value = "";
+  if (!ok) {
+    pinTries++;
+    if (pinTries >= MAX_PIN_TRIES) { pinTries = 0; pinLockedUntil = Date.now() + PIN_LOCK_MS; }
+    showErr("비밀번호가 맞지 않아요.");
+    return;
+  }
+  pinTries = 0;
+  $("lock").hidden = true;
+  openShare();
+}
+
+$("btn-share").addEventListener("click", openLock);
+// 처음 받은 사람용 설치 안내: 비밀번호 없이 방법만 보여주고 QR·주소 보내기는 숨김
+$("btn-install-how").addEventListener("click", () => openShare(true));
+$("lock").addEventListener("submit", checkPin);
+$("btn-lock-cancel").addEventListener("click", () => { $("lock").hidden = true; });
 $("btn-share-close").addEventListener("click", () => { $("share").hidden = true; });
 $("btn-install-close").addEventListener("click", () => {
   $("install-bar").hidden = true;
