@@ -267,7 +267,38 @@ function sanitize(list) {
     .map(migrate);
 }
 
-let records = sanitize(storage.read(STORE_KEY, []));
+// 기본 출고 기록 (2026-11-28 엑셀 파일): [날짜, 품명, 수량(set), 출고수량(카톤), 소비기한]
+const SEED_KEY = "seed-applied-v1";
+const SEED_ROWS = [
+  ["2026-11-02", "p16", 1200, 40, "2028-10-11"],
+  ["2026-11-02", "d14", 720, 24, "2028-05-05"],
+  ["2026-11-03", "d14", 2850, 95, "2028-05-05"],
+  ["2026-11-03", "p12", 1200, 48, "2028-10-13"],
+  ["2026-11-09", "p12", 3600, 144, "2028-10-13"],
+  ["2026-11-10", "p12", 450, 18, "2028-10-13"],
+  ["2026-11-10", "p16", 1200, 40, "2028-10-11"],
+  ["2026-11-12", "p12", 3600, 144, "2028-11-01"],
+  ["2026-11-17", "p16", 2400, 80, "2028-10-11"],
+  ["2026-11-17", "p12", 1100, 44, "2028-11-01"],
+  ["2026-11-20", "p12", 1300, 52, "2028-11-01"],
+  ["2026-11-24", "p16", 1200, 40, "2028-10-11"],
+  ["2026-11-24", "d14", 3240, 108, "2028-11-19"],
+  ["2026-11-26", "p12", 4800, 192, "2028-11-04"],
+];
+
+// 기기마다 한 번만 넣음. 이미 같은 날짜·품명·수량 기록이 있으면 건너뜀. 전체 삭제 뒤에는 다시 생기지 않음.
+function withSeed(list) {
+  if (storage.read(SEED_KEY, false)) return list;
+  const key = r => `${r.date}|${r.product}|${r.qty}`;
+  const have = new Set(list.map(key));
+  const seeds = SEED_ROWS
+    .map(([date, product, qty, shippedCartons, expiry], i) => ({ id: `seed${i}`, created: i, date, product, qty, shippedCartons, expiry }))
+    .filter(r => !have.has(key(r)));
+  storage.write(SEED_KEY, true);
+  return [...list, ...seeds];
+}
+
+let records = withSeed(sanitize(storage.read(STORE_KEY, [])));
 let editingId = null;
 let flashId = null;
 
