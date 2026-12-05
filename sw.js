@@ -1,6 +1,6 @@
 // 오프라인 실행용 서비스 워커: 앱 파일을 저장해 두고 인터넷 없이도 열리게 함.
 // 앱 파일을 고치면 CACHE_VERSION 숫자를 올려야 폰에 새 버전이 반영됨.
-const CACHE_VERSION = 'shipment-v8';
+const CACHE_VERSION = 'shipment-v9';
 const APP_FILES = [
   './',
   './index.html',
@@ -28,7 +28,8 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
   event.respondWith(
-    fetch(request)
+    // no-cache: 브라우저 HTTP 캐시(GitHub Pages 10분)를 건너뛰고 서버에 새 버전이 있는지 매번 확인
+    fetch(request, { cache: 'no-cache' })
       .then((response) => {
         if (response.ok) {
           const copy = response.clone();
