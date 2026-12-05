@@ -185,7 +185,7 @@ tfoot td.c-date { z-index: 3; }
     <h2 id="form-title">출고 추가</h2>
     <div class="grid">
       <div class="field"><label for="f-date">날짜</label><input id="f-date" type="date" required></div>
-      <div class="field"><label for="f-orderer">발주처</label><select id="f-orderer"><option value="">선택하세요</option><option>동서건강</option><option>디엔비플러스</option><option>두핸즈</option></select></div>
+      <div class="field"><label for="f-orderer">발주처</label><select id="f-orderer"><option value="">선택하세요</option><option>동서건강</option><option>디엔비플러스</option><option>두핸즈(품고)</option></select></div>
       <div class="field"><label for="f-product">품명</label><select id="f-product"></select></div>
       <div class="field"><label for="f-qty">수량 (set)</label><input id="f-qty" class="num" type="number" inputmode="numeric" min="1" step="1" required></div>
       <div class="field"><label for="f-shipped">출고수량 (카톤)</label><input id="f-shipped" class="num" type="number" inputmode="numeric" min="0" step="1"></div>
@@ -212,13 +212,19 @@ tfoot td.c-date { z-index: 3; }
     </table>
   </div>
   <p class="hint">표는 날짜 순서로 자동 정렬돼요. 카톤/파렛트와 F1·F2는 품명과 수량으로 자동 계산되고, 출고수량·남은수량은 카톤 단위예요.</p>
-  <p class="hint">앱 버전: 2026-12-05 (발주처)</p>
+  <p class="hint">앱 버전: 2026-12-05 (두핸즈(품고))</p>
 </div>
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>
-const ORDERERS = ["동서건강", "디엔비플러스", "두핸즈"];
+const ORDERERS = ["동서건강", "디엔비플러스", "두핸즈(품고)"];
+// 이름이 바뀐 발주처: 예전 이름으로 저장된 기록·엑셀 파일도 새 이름으로 읽음
+const ORDERER_RENAMES = { "두핸즈": "두핸즈(품고)" };
+const normalizeOrderer = name => {
+  const n = ORDERER_RENAMES[name] || name;
+  return ORDERERS.includes(n) ? n : "";
+};
 const ORDERER_KEY = "last-orderer";
 const PRODUCTS = {
   p16: { name: "알디콤P16포", lot: "F1", perCarton: 30, perPallet: 32 },
@@ -260,7 +266,7 @@ function migrate(r) {
   const shippedCartons = Number.isInteger(r.shippedCartons)
     ? r.shippedCartons
     : Math.ceil((Number.isInteger(r.shipped) ? r.shipped : 0) / PRODUCTS[r.product].perCarton);
-  const orderer = ORDERERS.includes(r.orderer) ? r.orderer : "";
+  const orderer = normalizeOrderer(r.orderer);
   return { id: r.id, created: r.created || 0, date: r.date, product: r.product, qty: r.qty, shippedCartons, expiry: r.expiry, orderer };
 }
 
@@ -418,7 +424,7 @@ function openForm(record) {
   disarm($("btn-delete"), "삭제");
   $("f-date").value = record ? record.date : ($("f-date").value || todayIso());
   $("f-product").value = record ? record.product : "p16";
-  $("f-orderer").value = record ? record.orderer : storage.read(ORDERER_KEY, "");
+  $("f-orderer").value = record ? record.orderer : normalizeOrderer(storage.read(ORDERER_KEY, ""));
   $("f-qty").value = record ? record.qty : "";
   $("f-shipped").value = record ? record.shippedCartons : "";
   $("f-expiry").value = record ? record.expiry : "";
@@ -559,7 +565,7 @@ function importCsv(text) {
       orderer: (r[7] || "").trim(),
     };
     if (validate(rec, { requireOrderer: false })) { skipped++; return; }
-    const orderer = ORDERERS.includes(rec.orderer) ? rec.orderer : "";
+    const orderer = normalizeOrderer(rec.orderer);
     added.push({ id: newId() + i.toString(36), created: Date.now() + i, ...rec, orderer });
   });
   records = [...records, ...added];
