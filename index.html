@@ -185,6 +185,7 @@ tfoot td.c-date { z-index: 3; }
     <h2 id="form-title">출고 추가</h2>
     <div class="grid">
       <div class="field"><label for="f-date">날짜</label><input id="f-date" type="date" required></div>
+      <div class="field"><label for="f-orderer">발주처</label><select id="f-orderer"><option value="">선택하세요</option><option>동서건강</option><option>디엔비플러스</option><option>두핸즈</option></select></div>
       <div class="field"><label for="f-product">품명</label><select id="f-product"></select></div>
       <div class="field"><label for="f-qty">수량 (set)</label><input id="f-qty" class="num" type="number" inputmode="numeric" min="1" step="1" required></div>
       <div class="field"><label for="f-shipped">출고수량 (카톤)</label><input id="f-shipped" class="num" type="number" inputmode="numeric" min="0" step="1"></div>
@@ -203,7 +204,7 @@ tfoot td.c-date { z-index: 3; }
     <table>
       <thead>
         <tr>
-          <th class="c-date">날짜</th><th>품명</th><th>수량</th><th>카톤/파렛트</th><th>출고수량</th><th>남은수량</th><th>소비기한</th><th>판매처</th><th>수정 / 삭제</th>
+          <th class="c-date">날짜</th><th>품명</th><th>수량</th><th>카톤/파렛트</th><th>출고수량</th><th>남은수량</th><th>소비기한</th><th>발주처</th><th>수정 / 삭제</th>
         </tr>
       </thead>
       <tbody id="tbody"></tbody>
@@ -216,7 +217,8 @@ tfoot td.c-date { z-index: 3; }
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>
-const SELLER = "이노젠주식회사";
+const ORDERERS = ["동서건강", "디엔비플러스", "두핸즈"];
+const ORDERER_KEY = "last-orderer";
 const PRODUCTS = {
   p16: { name: "알디콤P16포", lot: "F1", perCarton: 30, perPallet: 32 },
   p12: { name: "알디콤P12포", lot: "F2", perCarton: 25, perPallet: 48 },
@@ -257,7 +259,8 @@ function migrate(r) {
   const shippedCartons = Number.isInteger(r.shippedCartons)
     ? r.shippedCartons
     : Math.ceil((Number.isInteger(r.shipped) ? r.shipped : 0) / PRODUCTS[r.product].perCarton);
-  return { id: r.id, created: r.created || 0, date: r.date, product: r.product, qty: r.qty, shippedCartons, expiry: r.expiry };
+  const orderer = ORDERERS.includes(r.orderer) ? r.orderer : "";
+  return { id: r.id, created: r.created || 0, date: r.date, product: r.product, qty: r.qty, shippedCartons, expiry: r.expiry, orderer };
 }
 
 function sanitize(list) {
@@ -292,7 +295,7 @@ function withSeed(list) {
   const key = r => `${r.date}|${r.product}|${r.qty}`;
   const have = new Set(list.map(key));
   const seeds = SEED_ROWS
-    .map(([date, product, qty, shippedCartons, expiry], i) => ({ id: `seed${i}`, created: i, date, product, qty, shippedCartons, expiry }))
+    .map(([date, product, qty, shippedCartons, expiry], i) => ({ id: `seed${i}`, created: i, date, product, qty, shippedCartons, expiry, orderer: "" }))
     .filter(r => !have.has(key(r)));
   storage.write(SEED_KEY, true);
   return [...list, ...seeds];
@@ -333,7 +336,7 @@ function rowHtml(r, span) {
     <td class="n">${fmt(r.shippedCartons)}카톤</td>
     <td class="n${left > 0 ? " has-left" : ""}">${leftCell}</td>
     <td class="num">${fmtExpiry(r.expiry, r.product)}</td>
-    ${span ? `<td class="c-seller" rowspan="${span}">${SELLER}</td>` : ""}
+    <td class="c-seller">${r.orderer || `<span class="small">미지정</span>`}</td>
     <td class="c-act"><div class="rowbtns">
       <button type="button" class="rowbtn" data-act="edit">수정</button>
       <button type="button" class="rowbtn del" data-act="delete">삭제</button>
@@ -373,11 +376,14 @@ function readForm() {
     qty: Number($("f-qty").value),
     shippedCartons: shippedRaw === "" ? 0 : Number(shippedRaw),
     expiry: $("f-expiry").value,
+    orderer: $("f-orderer").value,
   };
 }
 
-function validate(f) {
+// 가져오기에서는 발주처가 없는 예전 파일(판매처 열)도 받아들이고 '미지정'으로 둠
+function validate(f, { requireOrderer = true } = {}) {
   if (!DATE_RE.test(f.date)) return "날짜를 선택해 주세요.";
+  if (requireOrderer && !ORDERERS.includes(f.orderer)) return "발주처를 선택해 주세요.";
   if (!PRODUCTS[f.product]) return "품명을 선택해 주세요.";
   if (!Number.isInteger(f.qty) || f.qty < 1 || f.qty > MAX_QTY) return "수량은 1 이상의 정수로 입력해 주세요.";
   if (!Number.isInteger(f.shippedCartons) || f.shippedCartons < 0) return "출고수량은 0 이상의 카톤 수로 입력해 주세요.";
@@ -411,6 +417,7 @@ function openForm(record) {
   disarm($("btn-delete"), "삭제");
   $("f-date").value = record ? record.date : ($("f-date").value || todayIso());
   $("f-product").value = record ? record.product : "p16";
+  $("f-orderer").value = record ? record.orderer : storage.read(ORDERER_KEY, "");
   $("f-qty").value = record ? record.qty : "";
   $("f-shipped").value = record ? record.shippedCartons : "";
   $("f-expiry").value = record ? record.expiry : "";
@@ -449,6 +456,7 @@ function save(e) {
   const problem = validate(f);
   $("form-err").hidden = !problem;
   if (problem) { $("form-err").textContent = problem; return; }
+  storage.write(ORDERER_KEY, f.orderer);
   if (editingId) {
     const id = editingId;
     records = records.map(r => r.id === id ? { ...r, ...f } : r);
@@ -491,7 +499,7 @@ function removeRecord(id) {
 }
 
 /* ---- CSV 내보내기 / 가져오기 ---- */
-const CSV_HEAD = ["날짜", "품명", "수량(set)", "카톤/파렛트", "출고수량(카톤)", "남은수량(카톤)", "소비기한", "판매처"];
+const CSV_HEAD = ["날짜", "품명", "수량(set)", "카톤/파렛트", "출고수량(카톤)", "남은수량(카톤)", "소비기한", "발주처"];
 const csvCell = v => /[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
 
 function exportCsv() {
@@ -499,7 +507,7 @@ function exportCsv() {
   if (!list.length) { toast("내보낼 기록이 없어요."); return; }
   const lines = [CSV_HEAD, ...list.map(r => [
     r.date, PRODUCTS[r.product].name, r.qty, packingLabel(r.product, r.qty).main,
-    r.shippedCartons, leftCartons(r), fmtExpiry(r.expiry, r.product), SELLER,
+    r.shippedCartons, leftCartons(r), fmtExpiry(r.expiry, r.product), r.orderer,
   ])].map(row => row.map(csvCell).join(","));
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
@@ -547,9 +555,11 @@ function importCsv(text) {
       qty: Number(r[2]),
       shippedCartons: Number(r[4]),
       expiry: (r[6] || "").trim().slice(0, 10).replaceAll(".", "-"),
+      orderer: (r[7] || "").trim(),
     };
-    if (validate(rec)) { skipped++; return; }
-    added.push({ id: newId() + i.toString(36), created: Date.now() + i, ...rec });
+    if (validate(rec, { requireOrderer: false })) { skipped++; return; }
+    const orderer = ORDERERS.includes(rec.orderer) ? rec.orderer : "";
+    added.push({ id: newId() + i.toString(36), created: Date.now() + i, ...rec, orderer });
   });
   records = [...records, ...added];
   persist(`${added.length}줄을 가져왔어요.${skipped ? ` 형식이 맞지 않는 ${skipped}줄은 건너뛰었어요.` : ""}`);
